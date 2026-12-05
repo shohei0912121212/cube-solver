@@ -161,7 +161,7 @@ dd { margin: 0; color: var(--muted) }
     <div class="col">
       <section class="panel" id="camPanel">
         <h2>写真で読み取る</h2>
-        <p class="small">「カメラで読み取る」で枠に9マスを合わせて1面ずつ読み取ります。カメラが使えない画面では、先に撮った写真を「写真を選ぶ」で1枚ずつ選び、枠を合わせて読み取ってください。</p>
+        <p class="small">「カメラで読み取る」で枠に9マスを合わせて1面ずつ読み取ります。うまく映らないときは「スマホのカメラで撮る」(いつものカメラが開きます)か、先に撮った写真を「写真を選ぶ」で1枚ずつ選び、枠を合わせて読み取ってください。</p>
         <div class="camfaces" id="camFaces"></div>
         <div class="step">
           <div class="stepfig" aria-hidden="true"><span class="upbar" id="stepUp"><i></i><i></i><i></i></span><span class="face3" id="stepFace"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></span></div>
@@ -171,11 +171,13 @@ dd { margin: 0; color: var(--muted) }
         <p class="hint2" id="camHint" role="status" aria-live="polite"></p>
         <div class="row">
           <button id="camLive" class="primary grow">カメラで読み取る</button>
+          <button id="camShot" class="grow">スマホのカメラで撮る</button>
           <button id="camPick" class="grow">写真を選ぶ</button>
           <input type="file" id="camFile" accept="image/*" class="vh" tabindex="-1" aria-hidden="true">
+          <input type="file" id="camFile2" accept="image/*" capture="environment" class="vh" tabindex="-1" aria-hidden="true">
         </div>
         <div class="live" id="liveBox" hidden>
-          <video id="camVideo" playsinline muted></video>
+          <video id="camVideo" playsinline muted autoplay></video>
           <span class="liveTag" id="liveTag"></span>
           <div class="liveGrid" id="liveGrid"><b class="liveUp" id="liveUp"></b><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div>
         </div>
@@ -621,7 +623,8 @@ function buildCam() {
     box.appendChild(b);
   });
   $("camPick").onclick = function () { $("camFile").click(); };
-  $("camFile").onchange = function (e) { var file = e.target.files[0]; if (file) loadPhoto(file); e.target.value = ""; };
+  $("camShot").onclick = function () { $("camFile2").click(); };
+  $("camFile").onchange = $("camFile2").onchange = function (e) { var file = e.target.files[0]; if (file) loadPhoto(file); e.target.value = ""; };
   $("camSize").oninput = function () { cam.size = this.value / 100; drawCam(); };
   $("camTake").onclick = takeFace;
   $("camApply").onclick = applyCam;
@@ -643,10 +646,10 @@ function camHint() {
   if (done === 6 && !cam.off) { t = "6面そろいました。「読み取った色をキューブに反映」を押してください"; act = ["camApply"]; }
   else if (liveStream) { t = nm + "の面を枠の9マスに合わせて「この面を読み取る」を押してください"; act = ["liveTake"]; }
   else if (cam.off) { t = "写真をドラッグして白い枠を9マスに合わせ(大きさはスライダー)、「この面を読み取る」を押してください"; act = ["camTake"]; }
-  else { t = (done ? "次は" : "") + nm + "の面です。「カメラで読み取る」か「写真を選ぶ」で" + nm + "が正面の写真を用意してください"; act = ["camLive", "camPick"]; }
+  else { t = (done ? "次は" : "") + nm + "の面です。「カメラで読み取る」「スマホのカメラで撮る」「写真を選ぶ」のどれかで" + nm + "が正面の写真を用意してください"; act = ["camLive", "camShot", "camPick"]; }
   $("camHint").innerHTML = "<em>次</em><span></span>"; $("camHint").lastChild.textContent = t;
   var nt = $("camNote"); nt.hidden = !cam.note; if (cam.note) { nt.textContent = cam.note.text; nt.className = "camnote" + (cam.note.ok ? "" : " ng"); }
-  ["camLive", "camPick", "camTake", "liveTake", "camApply"].forEach(function (id) { $(id).classList.toggle("nextAct", act.indexOf(id) >= 0); });
+  ["camLive", "camShot", "camPick", "camTake", "liveTake", "camApply"].forEach(function (id) { $(id).classList.toggle("nextAct", act.indexOf(id) >= 0); });
 }
 function camUI() {
   [].forEach.call($("camFaces").children, function (b) {
@@ -680,20 +683,36 @@ function loadPhoto(file) {
     stopLive(); $("camCanvas").hidden = false; $("camCtrl").hidden = false; drawCam(); camHint();
     $("camHint").scrollIntoView({ behavior: reduceMotion ? "auto" : "smooth", block: "start" });
   };
-  img.onerror = function () { setMsg("画像を読み込めませんでした。別の写真を選んでください。", true); };
+  img.onerror = function () { URL.revokeObjectURL(url); camSay("写真を読み込めませんでした(このブラウザが開けない形式の可能性があります)。「スマホのカメラで撮る」で撮り直すか、別の写真を選んでください。", false); };
   img.src = url;
 }
 // ライブカメラ(通常のWebサイトとして開いたときに使える)
 var LIVE_FR = 0.6, liveStream = null;
+function camSay(text, ok) { cam.note = { text: text, ok: ok }; camHint(); $("camNote").scrollIntoView({ behavior: reduceMotion ? "auto" : "smooth", block: "nearest" }); }
+var LIVE_ERR = {
+  NotAllowedError: "カメラの使用が許可されていません。iPhoneは「設定」→「Safari」→「カメラ」を「確認」か「許可」にし(アドレスバー左の「ぁあ」→「Webサイトの設定」→「カメラ」でも可)、ページを開き直してください。",
+  NotReadableError: "カメラを起動できませんでした。ほかのアプリ(ビデオ通話など)がカメラを使っていないか確認してください。",
+  NotFoundError: "カメラが見つかりませんでした。",
+  OverconstrainedError: "このカメラの設定に対応していません。"
+};
 async function startLive() {
-  if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) { setMsg("この画面ではカメラを使えません。「写真を選ぶ」を使ってください。", true); return; }
+  var alt = "または「スマホのカメラで撮る」か「写真を選ぶ」を使ってください。";
+  if (!window.isSecureContext) { camSay("このページは https で開かれていないため、カメラを使えません。" + alt, false); return; }
+  if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) { camSay("この画面ではカメラを使えません(LINEなどのアプリ内ブラウザでは使えないことがあります。Safariで開き直すと使える場合があります)。" + alt, false); return; }
+  if (cam.note && cam.note.ok) cam.note = null;
   try {
     liveStream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: "environment", width: { ideal: 1280 } }, audio: false });
-  } catch (e) { setMsg("カメラを起動できませんでした(許可されていないか、この画面では使えません)。「写真を選ぶ」を使ってください。", true); return; }
-  var v = $("camVideo"); v.srcObject = liveStream; await v.play().catch(function () {});
+  } catch (e) {
+    camSay((LIVE_ERR[e && e.name] || "カメラを起動できませんでした(" + (e && e.name || "不明なエラー") + ")。") + alt, false); return;
+  }
+  // iPhone(Safari)は非表示の video を再生しないことがあるので、先に表示してから再生する
+  var v = $("camVideo");
   $("liveBox").hidden = false; $("liveCtrl").hidden = false; $("camCanvas").hidden = true; $("camCtrl").hidden = true;
-  v.onloadedmetadata = sizeLiveGrid; sizeLiveGrid();
-  setMsg(""); camHint();
+  v.onloadedmetadata = sizeLiveGrid;
+  v.srcObject = liveStream; await v.play().catch(function () {});
+  liveStream.getVideoTracks().forEach(function (t) { t.onended = function () { if (liveStream) { stopLive(); camSay("カメラが止まりました(ほかのアプリに切り替えた場合など)。もう一度「カメラで読み取る」を押してください。", false); } }; });
+  sizeLiveGrid(); setMsg(""); camHint();
+  $("liveBox").scrollIntoView({ behavior: reduceMotion ? "auto" : "smooth", block: "nearest" });
 }
 function sizeLiveGrid() {
   var r = $("camVideo").getBoundingClientRect(), s = LIVE_FR * Math.min(r.width, r.height);
@@ -704,12 +723,14 @@ function stopLive() {
   liveStream = null; $("liveBox").hidden = true; $("liveCtrl").hidden = true; camHint();
 }
 function takeLive() {
-  var v = $("camVideo"); if (!v.videoWidth) return;
+  var v = $("camVideo");
+  if (!v.videoWidth || v.readyState < 2) { v.play().catch(function () {}); camSay("カメラの映像がまだ届いていません。映像が映ってから、もう一度「この面を読み取る」を押してください。映らないときは「カメラを閉じる」→「スマホのカメラで撮る」を使ってください。", false); return; }
   var c = document.createElement("canvas"); c.width = v.videoWidth; c.height = v.videoHeight;
   var x = c.getContext("2d"); x.drawImage(v, 0, 0);
   cam.off = c; cam.px = x.getImageData(0, 0, c.width, c.height); cam.cx = cam.cy = 0.5; cam.size = LIVE_FR;
-  takeFace();
+  var ok = takeFace();
   cam.size = $("camSize").value / 100;
+  if (!ok) cam.off = cam.px = null;
   if (Object.keys(cam.data).length === 6) stopLive();
 }
 window.addEventListener("resize", function () { if (liveStream) sizeLiveGrid(); });
@@ -727,7 +748,7 @@ function drawCam() {
   });
 }
 function takeFace() {
-  if (!cam.px) return;
+  if (!cam.px) { camSay("読み取る写真がありません。先に写真を用意してください。", false); return false; }
   var b = camBox(), P = cam.px, cell = b.s / 3, half = Math.max(1, cell * 0.22), out = [];
   for (var k = 0; k < 9; k++) {
     var mx = b.x + (k % 3 + 0.5) * cell, my = b.y + (((k / 3) | 0) + 0.5) * cell, s = [0, 0, 0], n = 0;
@@ -737,16 +758,20 @@ function takeFace() {
     }
     out.push(n ? s.map(function (v) { return Math.round(v / n); }) : [128, 128, 128]);
   }
+  var maxV = Math.max.apply(null, out.map(function (c) { return Math.max(c[0], c[1], c[2]); }));
+  if (maxV < 25) { camSay("映像が真っ暗で読み取れませんでした。明るい場所で撮るか、「スマホのカメラで撮る」を使ってください。", false); return false; }
   var cL = toLab(out[4]), dup = null;
   Object.keys(cam.data).forEach(function (g) { if (+g === cam.face) return; var o = toLab(cam.data[g][4]);
     var d = Math.hypot(cL[0] - o[0], cL[1] - o[1], cL[2] - o[2]); if (d < 12) dup = +g; });
-  cam.note = dup !== null ? { text: "注意:いま読み取った面の中心が、" + CAM_NAME[dup].replace(/\(.*/, "") + "の面とほぼ同じ色です。同じ面を2回撮っていないか確認し、違っていたら上の番号ボタンから撮り直してください。", ok: false } : null;
+  var nmDone = CAM_NAME[cam.face].replace(/\(.*/, "");
+  cam.note = dup !== null ? { text: "注意:いま読み取った面の中心が、" + CAM_NAME[dup].replace(/\(.*/, "") + "の面とほぼ同じ色です。同じ面を2回撮っていないか確認し、違っていたら上の番号ボタンから撮り直してください。", ok: false } : { text: "✓ " + nmDone + "の面を読み取りました(上の" + (CAM_ORDER.indexOf(cam.face) + 1) + "番に色が入ります。違っていたらその番号を押して撮り直せます)", ok: true };
   cam.data[cam.face] = out;
   var next = CAM_ORDER.filter(function (f) { return !cam.data[f]; })[0];
   if (next !== undefined) { cam.face = next; setMsg(""); }
   else setMsg("");
   $("camCanvas").hidden = true; $("camCtrl").hidden = true; cam.off = cam.px = null;
   camUI();
+  return true;
 }
 function toLab(rgb) {
   var c = rgb.map(function (v) { v /= 255; return v > 0.04045 ? Math.pow((v + 0.055) / 1.055, 2.4) : v / 12.92; });
